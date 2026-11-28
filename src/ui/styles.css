@@ -1,0 +1,288 @@
+:root {
+  --bg: #0f1720;
+  --bg2: #17222e;
+  --panel: #1d2a38;
+  --panel-border: #2c3e52;
+  --text: #e8eef4;
+  --muted: #93a4b5;
+  --accent: #4fc3f7;
+  --accent2: #ffca28;
+  --danger: #ef5350;
+  --board: #1e7a4f;
+  --board-dark: #17603e;
+  --grid-line: #0d3f28;
+  --mp: #7c4dff;
+  --radius: 12px;
+  --board-size: min(92vw, 62vh);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: radial-gradient(ellipse at top, var(--bg2), var(--bg));
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation; /* ダブルタップによる意図しない拡大を防ぐ */
+  overflow-x: hidden;
+}
+#app { min-height: 100%; }
+button { font: inherit; color: inherit; }
+kbd {
+  font-size: 0.7em; padding: 0 4px; margin-right: 4px; border-radius: 4px;
+  background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.18);
+}
+
+/* ---------------- ボタン ---------------- */
+.btn {
+  background: var(--panel); border: 1px solid var(--panel-border); border-radius: 10px;
+  padding: 8px 14px; cursor: pointer; transition: transform .08s, background .15s;
+}
+.btn:hover { background: #26374a; }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: linear-gradient(135deg, #0288d1, #4fc3f7); border-color: transparent; color: #04141f; font-weight: 700; }
+.btn.big { font-size: 1.15rem; padding: 14px 20px; min-width: 260px; font-weight: 700; }
+.btn.big small { font-weight: 400; opacity: .8; margin-left: 6px; }
+.btn.small { font-size: .85rem; padding: 6px 12px; }
+
+/* ---------------- タイトル ---------------- */
+.title-screen {
+  max-width: 560px; margin: 0 auto; padding: 40px 16px; display: flex; flex-direction: column;
+  align-items: center; gap: 20px; text-align: center;
+}
+.logo { font-size: clamp(2.4rem, 9vw, 4rem); margin: 0; letter-spacing: .05em; }
+.logo span {
+  margin-left: .15em; background: linear-gradient(135deg, var(--accent2), var(--danger));
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.tagline { margin: 0; color: var(--muted); }
+.mode-buttons { display: flex; flex-direction: column; gap: 12px; }
+.highscores, .rules {
+  width: 100%; background: var(--panel); border: 1px solid var(--panel-border); border-radius: var(--radius);
+  padding: 12px 16px; text-align: left;
+}
+.highscores h2 { font-size: 1rem; margin: 0 0 8px; }
+.highscores ol { list-style: none; margin: 0; padding: 0; }
+.highscores li { display: flex; align-items: baseline; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--panel-border); }
+.highscores li:last-child { border-bottom: none; }
+.highscores .rank { width: 1.5em; color: var(--accent2); font-weight: 700; }
+.highscores small { color: var(--muted); margin-left: auto; }
+.highscores .none { color: var(--muted); }
+.rules summary { cursor: pointer; font-weight: 700; }
+.rules ul { margin: 8px 0 0; padding-left: 1.2em; line-height: 1.7; color: #cdd8e3; }
+
+/* ---------------- ゲームレイアウト ---------------- */
+/* スマホ縦: 上=ステータス / 中央=盤面 / 下=手札・タクティクス */
+.game {
+  display: grid; gap: 10px; padding: 10px; max-width: 1200px; margin: 0 auto;
+  grid-template-columns: 1fr;
+  grid-template-areas: "status" "board" "controls";
+}
+.hud-status { grid-area: status; }
+.board-wrap { grid-area: board; display: flex; justify-content: center; align-items: center; }
+.hud-controls { grid-area: controls; display: flex; flex-direction: column; gap: 10px; }
+
+/* PC 横: 左=盤面 / 右=ステータス・手札・タクティクス */
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+  :root { --board-size: min(86vh, calc(100vw - 460px)); }
+  .game {
+    grid-template-columns: auto minmax(340px, 400px);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "board status" "board controls";
+    align-items: start; padding: 20px; gap: 16px 24px;
+  }
+  .board-wrap { align-self: center; }
+}
+
+/* ---------------- ステータス ---------------- */
+.players { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.player-panel {
+  background: var(--panel); border: 2px solid var(--panel-border); border-radius: var(--radius);
+  padding: 8px 10px; transition: border-color .2s, box-shadow .2s; position: relative;
+}
+.player-panel.active { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,195,247,.2); }
+.pp-head { display: flex; align-items: center; gap: 8px; }
+.pp-name { font-weight: 700; }
+.pp-name small { color: var(--muted); font-weight: 400; }
+.pp-count { margin-left: auto; font-size: 1.6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.mp { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.mp-label { font-size: .8rem; color: #b39dff; width: 3.8em; font-variant-numeric: tabular-nums; }
+.pips { display: flex; gap: 2px; flex: 1; }
+.pip { flex: 1; height: 8px; border-radius: 2px; background: #2a3547; transition: background .2s; }
+.pip.on { background: linear-gradient(180deg, #b388ff, var(--mp)); box-shadow: 0 0 6px rgba(124,77,255,.6); }
+.thinking { position: absolute; top: 6px; right: 50%; transform: translateX(50%); font-size: .75rem; color: var(--accent); animation: blink 1s infinite; }
+.info { margin-top: 8px; font-size: .9rem; color: var(--muted); }
+.info b { color: var(--text); }
+.badge { background: #263b52; color: var(--accent); padding: 2px 8px; border-radius: 999px; font-size: .8rem; margin-right: 4px; }
+.message { margin-top: 6px; min-height: 1.5em; font-weight: 700; color: var(--accent2); }
+
+/* ---------------- 手札・タクティクス ---------------- */
+.panel { background: var(--panel); border: 1px solid var(--panel-border); border-radius: var(--radius); padding: 10px; }
+.panel h2 { font-size: .9rem; margin: 0 0 8px; color: var(--muted); display: flex; gap: 8px; align-items: baseline; }
+.used { color: var(--accent2); font-weight: 400; }
+.remain { color: #b39dff; font-weight: 400; }
+.pp-tactics { margin-top: 3px; font-size: .72rem; color: #b39dff; }
+.pp-tactics.spent { color: var(--muted); text-decoration: line-through; }
+.hand { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tactics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.card, .tactic {
+  background: #223246; border: 2px solid transparent; border-radius: 10px; padding: 8px 6px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; text-align: center;
+  transition: transform .1s, border-color .15s, opacity .15s;
+}
+.card:hover:not(:disabled), .tactic:hover:not(:disabled) { transform: translateY(-2px); }
+.card.selected { border-color: var(--accent); background: #24405a; }
+.card:disabled, .tactic:disabled { cursor: not-allowed; opacity: .45; }
+.card.unplayable { filter: grayscale(.6); }
+.card-name, .tactic-name { font-weight: 700; font-size: .9rem; }
+.card-desc, .tactic-desc { font-size: .7rem; color: var(--muted); line-height: 1.3; }
+.tactic-cost { font-size: .75rem; color: #b39dff; font-weight: 700; }
+.tactic.active { border-color: var(--accent2); background: #3a3420; }
+.tactics-bar { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--accent2); font-size: .9rem; }
+.tactics-bar span { flex: 1; min-width: 10em; }
+.footer-buttons { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* スマホ: 盤面＋手札＋タクティクスが 1 画面に収まるよう縦方向を詰める */
+@media (max-width: 899px), (max-aspect-ratio: 1/1) {
+  :root { --board-size: max(260px, min(94vw, calc(100dvh - 366px))); }
+  .game { gap: 6px; padding: 6px 8px; }
+  .hud-controls { gap: 6px; }
+  .player-panel { padding: 5px 8px; }
+  .pp-count { font-size: 1.3rem; }
+  .info { margin-top: 4px; font-size: .8rem; }
+  .message { margin-top: 2px; font-size: .9rem; }
+  .panel { padding: 6px 8px; }
+  .panel h2 { font-size: .75rem; margin-bottom: 4px; }
+  .card-desc, .tactic-desc { display: none; }
+  .card { flex-direction: row; justify-content: center; padding: 6px 4px; gap: 6px; }
+  .card-name { white-space: nowrap; font-size: .85rem; }
+  .card-name kbd { display: none; }
+  .stone.preview { width: 28px; height: 28px; flex: none; }
+  .tactic { padding: 5px 4px; gap: 0; }
+  .tactics { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .tactic-name { font-size: .8rem; white-space: nowrap; }
+  .footer-buttons .btn { padding: 4px 10px; font-size: .8rem; }
+}
+
+/* 横持ちスマホ（高さが極端に低い）: 盤面を左、操作を右に */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  :root { --board-size: calc(100dvh - 16px); }
+  .game {
+    grid-template-columns: auto 1fr; grid-template-areas: "board status" "board controls";
+    align-items: start; padding: 8px;
+  }
+}
+
+/* ---------------- 盤面 ---------------- */
+.board {
+  width: var(--board-size); height: var(--board-size);
+  display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+  gap: 2px; padding: 6px; background: var(--grid-line); border-radius: 10px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.5), inset 0 0 0 2px #0a2e1d; position: relative;
+}
+.cell {
+  position: relative; background: var(--board); border: none; padding: 0; margin: 0;
+  display: flex; align-items: center; justify-content: center; cursor: default; border-radius: 3px;
+}
+.cell:nth-child(odd) { background: #1f7d51; }
+.board.interactive .cell.placeable, .board.interactive .cell.target { cursor: pointer; }
+.cell.placeable::after {
+  content: ""; position: absolute; width: 22%; height: 22%; border-radius: 50%;
+  background: rgba(255,255,255,.28); pointer-events: none;
+}
+.board.interactive .cell.placeable:hover::after { background: rgba(255,255,255,.55); width: 30%; height: 30%; }
+.cell.target { box-shadow: inset 0 0 0 3px var(--accent2); animation: pulse 1s infinite; }
+.cell.last::before {
+  content: ""; position: absolute; inset: 6%; border-radius: 50%; border: 2px solid rgba(255,202,40,.8); pointer-events: none; z-index: 2;
+}
+
+/* ---------------- 石（CSS のみで描画） ---------------- */
+.stone {
+  width: 84%; height: 84%; border-radius: 50%; position: relative; pointer-events: none;
+}
+.stone.empty { visibility: hidden; }
+.stone.black { background: radial-gradient(circle at 32% 30%, #5a5f66, #16181b 62%); box-shadow: 0 2px 4px rgba(0,0,0,.5); }
+.stone.white { background: radial-gradient(circle at 32% 30%, #ffffff, #cfd6dc 70%); box-shadow: 0 2px 4px rgba(0,0,0,.4); }
+.stone.mini { width: 1.1em; height: 1.1em; display: inline-block; flex: none; }
+.stone.preview { width: 42px; height: 42px; }
+.stone::before, .stone::after { content: none; position: absolute; }
+
+/* ボム: 赤リング + 爆弾アイコン（本体 + 導火線） */
+.stone.type-bomb { box-shadow: inset 0 0 0 3px var(--danger), 0 2px 4px rgba(0,0,0,.5); }
+.stone.type-bomb::after {
+  content: ""; width: 36%; height: 36%; left: 32%; top: 36%; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ff8a80, #c62828 70%);
+}
+.stone.type-bomb::before {
+  content: ""; width: 6%; height: 20%; left: 54%; top: 20%; border-radius: 2px;
+  background: #ffb300; transform: rotate(35deg); box-shadow: 0 0 4px #ffca28;
+}
+
+/* ロック: 盾アイコン、hp=1 でヒビ */
+.stone.type-lock::after {
+  content: ""; width: 42%; height: 48%; left: 29%; top: 26%;
+  background: linear-gradient(180deg, #64b5f6, #1565c0);
+  clip-path: polygon(50% 0, 100% 16%, 100% 52%, 50% 100%, 0 52%, 0 16%);
+}
+.stone.type-lock.cracked::after { background: linear-gradient(180deg, #90a4ae, #546e7a); }
+.stone.type-lock.cracked::before {
+  content: ""; width: 42%; height: 48%; left: 29%; top: 26%; z-index: 1; background: #111;
+  clip-path: polygon(46% 0, 58% 0, 44% 34%, 62% 48%, 40% 100%, 34% 100%, 52% 52%, 32% 38%);
+}
+
+/* クロス: 十字アイコン */
+.stone.type-cross::after {
+  content: ""; width: 46%; height: 46%; left: 27%; top: 27%;
+  background:
+    linear-gradient(#ffd54f, #ffd54f) center / 100% 24% no-repeat,
+    linear-gradient(#ffd54f, #ffd54f) center / 24% 100% no-repeat;
+  filter: drop-shadow(0 0 1px rgba(0,0,0,.8));
+}
+
+/* ---------------- アニメーション ---------------- */
+.anim-place { animation: place .3s ease-out; }
+.anim-flip { animation: flip .26s ease-in-out; }
+.anim-crack { animation: crack .3s; }
+.anim-convert { animation: convert .45s ease-out; }
+.anim-fortify { animation: fortify .45s ease-out; }
+.board.shake { animation: shake .4s; }
+.blast {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 3;
+  background: radial-gradient(circle, rgba(255,235,59,.95), rgba(255,87,34,.7) 45%, rgba(255,87,34,0) 70%);
+  animation: blast .55s ease-out forwards;
+}
+
+@keyframes place { 0% { transform: scale(.3); } 70% { transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes flip { 0% { transform: scaleX(1); } 50% { transform: scaleX(0) scaleY(1.1); } 100% { transform: scaleX(1); } }
+@keyframes crack { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8%); } 75% { transform: translateX(8%); } }
+@keyframes convert { 0% { transform: scale(1); filter: brightness(2.2) saturate(0); } 50% { transform: scale(.8); } 100% { transform: scale(1); filter: none; } }
+@keyframes fortify { 0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(100,181,246,.9); } 60% { transform: scale(1.12); box-shadow: 0 0 0 10px rgba(100,181,246,0); } 100% { transform: scale(1); } }
+@keyframes blast { 0% { transform: scale(.2); opacity: 1; } 100% { transform: scale(3.2); opacity: 0; } }
+@keyframes shake { 0%, 100% { transform: translate(0); } 20% { transform: translate(-4px, 2px); } 40% { transform: translate(4px, -2px); } 60% { transform: translate(-3px, -1px); } 80% { transform: translate(3px, 1px); } }
+@keyframes pulse { 0%, 100% { box-shadow: inset 0 0 0 3px var(--accent2); } 50% { box-shadow: inset 0 0 0 3px rgba(255,202,40,.3); } }
+@keyframes blink { 50% { opacity: .3; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-place, .anim-flip, .anim-crack, .anim-convert, .anim-fortify, .board.shake, .cell.target { animation: none; }
+}
+
+/* ---------------- リザルト ---------------- */
+.overlay {
+  position: fixed; inset: 0; background: rgba(5,10,15,.72); display: flex; align-items: center; justify-content: center;
+  padding: 16px; z-index: 10; animation: fadein .3s;
+}
+.overlay.hidden { display: none; }
+.result-card {
+  background: var(--panel); border: 1px solid var(--panel-border); border-radius: 16px; padding: 24px 28px;
+  min-width: min(360px, 100%); text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.6);
+}
+.result-card h2 { margin: 0 0 4px; font-size: 1.8rem; }
+.reason { color: var(--muted); margin: 0 0 12px; }
+.final-count { font-size: 1.8rem; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.score-big { font-size: 3rem; font-weight: 900; color: var(--accent2); margin-top: 8px; }
+.score-big small { font-size: 1rem; margin-left: 4px; }
+.score-detail { color: var(--muted); font-size: .9rem; }
+.rank-in { margin-top: 8px; font-weight: 700; color: var(--accent); }
+.result-buttons { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+@keyframes fadein { from { opacity: 0; } }

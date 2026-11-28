@@ -1,0 +1,9 @@
+{
+  "//": "core/config/ai/storage 層を DOM 型なしでチェックし、document/window/localStorage への依存をコンパイルエラーとして検出する",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["src/core", "src/config", "src/ai", "src/storage"]
+}
