@@ -11,8 +11,8 @@ export const STONE_LABEL: Record<StoneType, string> = {
 
 export const STONE_DESC: Record<StoneType, string> = {
   normal: '標準の石',
-  bomb: '反転すると周囲8マスを誘爆',
-  lock: '2回当てないと反転しない',
+  bomb: '裏返ると爆発し、周り8マスの相手石も裏返す',
+  lock: '1回目はヒビだけ。2回目で裏返る',
   cross: '置くと上下左右の相手石も反転',
 };
 
@@ -24,7 +24,7 @@ export const TACTICS_LABEL: Record<TacticsId, string> = {
 };
 
 export const TACTICS_DESC: Record<TacticsId, string> = {
-  detonate: '自分のボム石を起爆し周囲の相手石に1ダメージ',
+  detonate: '自分のボム石を爆発させ、周りの相手石を裏返す',
   fortify: '自分の石をロック石(HP2)にする',
   defuse: '相手の特殊石を通常石に戻す',
   redraw: '手札3枚を引き直す',
