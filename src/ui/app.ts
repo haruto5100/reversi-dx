@@ -13,7 +13,7 @@ import { formatTime, type GameStorage, type RtaRecord } from '../storage/storage
 import { BoardView, type BoardOverlay } from './boardView';
 import { HudView, modeLabel, type HudAction } from './hudView';
 import { PLAYER_LABEL, TACTICS_LABEL } from './labels';
-import { TitleView, type ModeChoice } from './titleView';
+import { TitleView, sceneBgHtml, type ModeChoice } from './titleView';
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -109,7 +109,8 @@ export class App {
       : this.human === 'black' ? 'あなたは黒（先手）です'
       : 'あなたは白（後手）です。CPU から始めます';
     this.overlayEl.className = 'overlay hidden';
-    this.root.innerHTML = '';
+    // タイトルと同じ背景を暗く敷き、画面が切り替わっても同じ世界観にする
+    this.root.innerHTML = sceneBgHtml('game');
     this.root.append(this.gameEl, this.overlayEl);
     this.gameEl.dataset.ruleset = ruleset;
 

@@ -26,7 +26,8 @@
   --stone-white: #f7f5ef;
 
   --board-size: min(92vw, 62vh);
-  --font: "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  /* 全画面共通の書体（タイトルと同じ Kaisei Tokumin。読み込めない環境では明朝体で代用） */
+  --font: "Kaisei Tokumin", "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
   /* タイトル・メニュー用の和文見出し書体（Google Fonts。読み込めない環境では明朝体で代用） */
   --font-brush: "Kaisei Tokumin", "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
   /* 背景画像（public/title-bg-*.jpg）が無いときの代用背景 */
@@ -70,22 +71,27 @@ button:disabled { cursor: default; }
 .btn:hover { background: var(--surface-2); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { background: #ff9f63; }
+.btn-sm { padding: 5px 12px; font-size: 13px; box-shadow: 0 2px 0 var(--shade); }
+.btn-sm:active { transform: translateY(2px); box-shadow: none; }
 .link { color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
 .link:hover { color: var(--text); }
 
 /* ================= タイトル ================= */
 .title-screen { position: relative; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; }
-.title-bg {
+.scene-bg {
   position: fixed; inset: 0; z-index: 0; background-size: cover; background-position: center; background-repeat: no-repeat;
   background-image: var(--bg-landscape), var(--title-fallback);
 }
 /* 縦長の画面（スマホ縦持ちなど）は縦長用の画像に切り替える */
 @media (max-aspect-ratio: 1/1) {
-  .title-bg { background-image: var(--bg-portrait), var(--title-fallback); }
+  .scene-bg { background-image: var(--bg-portrait), var(--title-fallback); }
 }
-.title-screen > :not(.title-bg) { position: relative; z-index: 1; }
-/* どんな背景画像でもメニューが読めるよう、中央にだけ薄い暗がりを敷く */
-.title-bg::after {
+.title-screen > :not(.scene-bg) { position: relative; z-index: 1; }
+/* 対局画面：同じ背景をぼかして暗くし、背景の盤と本物の盤が紛らわしくならないようにする */
+.scene-bg--game { filter: blur(10px) brightness(.55); transform: scale(1.06); }
+.scene-bg--game::after { content: ""; position: absolute; inset: 0; background: rgba(6, 9, 11, .55); }
+/* タイトル：どんな背景画像でもメニューが読めるよう、中央にだけ薄い暗がりを敷く */
+.scene-bg--title::after {
   content: ""; position: absolute; inset: 0;
   background: radial-gradient(ellipse 38% 42% at 50% 56%, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0) 75%);
 }
@@ -112,7 +118,7 @@ button:disabled { cursor: default; }
 .menu-item:hover, .menu-item:focus-visible { color: var(--accent); transform: scale(1.06); outline: none; }
 .menu-item:hover::before, .menu-item:focus-visible::before { transform: rotate(45deg) scale(1); }
 .menu-item:active { transform: scale(.98); }
-.title-ver { padding: 14px 16px 18px; font-family: "Yu Mincho", "Hiragino Mincho ProN", serif; font-size: 14px; color: #d9d6ce; }
+.title-ver { padding: 14px 16px 18px; font-size: 14px; color: #d9d6ce; }
 /* 高さが低い画面（スマホ横持ちなど）: タイトルとメニューを高さ基準で縮めて 1 画面に収める */
 @media (max-height: 560px) {
   .title-main { padding-top: 3vh; }
@@ -194,10 +200,18 @@ button:disabled { cursor: default; }
 /* ================= ゲーム画面レイアウト ================= */
 /* スマホ縦: 上=ステータス / 中央=盤面 / 下=手札・タクティクス */
 .game {
+  position: relative; z-index: 1;
   display: grid; gap: 12px; padding: 12px; max-width: 1180px; margin: 0 auto;
   grid-template-columns: 1fr; grid-template-areas: "status" "board" "controls";
 }
 .hud-status { grid-area: status; }
+/* 右側（スマホでは上下）の情報はタイトルのサブ画面と同じパネルに載せる */
+.hud-status, .hud-controls {
+  background: rgba(14, 19, 22, .9); border: 1px solid var(--edge); border-radius: 4px;
+  box-shadow: 0 4px 0 var(--shade); padding: 14px 16px;
+}
+.hud-logo { margin: 0 0 10px; font-family: var(--font-brush); font-weight: 800; font-size: 30px; line-height: 1; color: #fff; text-shadow: var(--outline); }
+.hud-logo span { color: var(--logo-red); }
 .board-wrap { grid-area: board; display: flex; justify-content: center; }
 .hud-controls { grid-area: controls; display: flex; flex-direction: column; gap: 20px; }
 
@@ -215,21 +229,24 @@ button:disabled { cursor: default; }
 .scoreboard { border-top: 1px solid var(--edge); }
 .score-row {
   display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px;
-  padding: 8px 0 8px 12px; border-bottom: 1px solid var(--line); position: relative;
+  padding: 8px 0 8px 18px; border-bottom: 1px solid var(--line); position: relative;
 }
-.score-row.active::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; background: var(--accent); }
-.who { font-weight: 700; }
+.score-row.active::before {
+  content: ""; position: absolute; left: 0; top: 50%; width: 9px; height: 9px; margin-top: -4.5px;
+  background: var(--accent); transform: rotate(45deg); /* タイトルのメニューと同じ◆印 */
+}
+.who { font-weight: 700; font-size: 16px; }
 .side { font-weight: 400; color: var(--text-2); font-size: 13px; margin-left: 6px; }
 .thinking { font-weight: 400; color: var(--accent); font-size: 13px; margin-left: 8px; }
 .mp { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .mp-max { opacity: .7; }
-.count { font-size: 32px; font-weight: 800; line-height: 1; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
+.count { font-size: 34px; font-weight: 800; line-height: 1; color: #fff; min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .meta { margin-top: 10px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .meta-sub { font-size: 13px; color: var(--text-2); }
 .rta-time { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-.message { margin: 6px 0 0; min-height: 1.6em; font-weight: 600; }
+.message { margin: 6px 0 0; min-height: 1.6em; font-weight: 700; color: #fff; }
 .hint-quiet { margin: 0; color: var(--text-2); font-size: 14px; }
-.footer-links { display: flex; gap: 20px; }
+.footer-links { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* ================= 手札（操作対象なので少しだけ強く） ================= */
 .hand { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -358,27 +375,31 @@ button:disabled { cursor: default; }
 
 /* ================= 結果 ================= */
 .overlay {
-  position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: flex; align-items: center; justify-content: center;
+  position: fixed; inset: 0; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center;
   padding: 16px; z-index: 10;
 }
 .overlay.hidden { display: none; }
-.result { background: var(--surface); border: 1px solid var(--edge); border-top: 4px solid var(--accent); box-shadow: 0 16px 48px rgba(0, 0, 0, .6); padding: 28px 32px; width: min(380px, 100%); }
+.result {
+  background: rgba(14, 19, 22, .95); border: 1px solid var(--edge); border-radius: 4px;
+  box-shadow: 0 4px 0 var(--shade), 0 16px 48px rgba(0, 0, 0, .6); padding: 24px 28px; width: min(400px, 100%); text-align: center;
+}
 .result-mode { margin: 0; font-size: 13px; color: var(--text-2); }
-.result-title { margin: 4px 0 12px; font-size: 40px; line-height: 1.1; font-weight: 800; }
-.result-time { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.result-title { margin: 4px 0 12px; font-family: var(--font-brush); font-size: 52px; line-height: 1.1; font-weight: 800; color: #fff; text-shadow: var(--outline); }
+.result-time { font-size: 40px; font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1.1; }
 .result-rank { margin: 4px 0 12px; font-size: 13px; color: var(--accent); font-weight: 600; }
-.result-count { display: flex; justify-content: space-between; margin: 0; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.result-count { display: flex; justify-content: space-around; margin: 0; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .result-count b { font-size: 22px; margin-left: 8px; font-variant-numeric: tabular-nums; }
 .result-reason { margin: 8px 0 0; font-size: 13px; color: var(--text-2); }
-.result-actions { display: flex; gap: 10px; margin-top: 20px; }
+.result-actions { display: flex; gap: 10px; margin-top: 20px; justify-content: center; }
 
 /* ================= スマホ ================= */
 @media (max-width: 899px), (max-aspect-ratio: 1/1) {
-  :root { --board-size: max(260px, min(94vw, calc(100dvh - 330px))); }
+  :root { --board-size: max(260px, min(94vw, calc(100dvh - 378px))); }
   .game { gap: 8px; padding: 8px 10px; }
+  .hud-status, .hud-controls { padding: 8px 10px; box-shadow: 0 3px 0 var(--shade); }
+  .hud-logo { display: none; }
   .hud-controls { gap: 10px; }
-  .score-row { padding: 4px 0 4px 10px; gap: 8px; }
-  .score-row.active::before { top: 4px; bottom: 4px; }
+  .score-row { padding: 4px 0 4px 16px; gap: 8px; }
   .count { font-size: 24px; }
   .meta { margin-top: 4px; }
   .rta-time { font-size: 22px; }
@@ -402,4 +423,5 @@ button:disabled { cursor: default; }
 @media (max-height: 500px) and (min-aspect-ratio: 1/1) {
   :root { --board-size: calc(100dvh - 16px); }
   .game { grid-template-columns: auto 1fr; grid-template-areas: "board status" "board controls"; align-items: start; padding: 8px; column-gap: 16px; }
+  .hud-logo { display: none; }
 }

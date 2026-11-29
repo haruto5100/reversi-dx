@@ -102,6 +102,7 @@ export class HudView {
       ? `<span class="rta-time" data-rta>${formatTime(m.rtaMs)}</span><span class="meta-sub">RTA · DX · CPU Easy</span>`
       : `<span class="meta-sub">${modeLabel(s)} · ターン ${s.turnNumber}</span>`;
     return `
+      <p class="hud-logo" aria-hidden="true">リバーシ<span>DX</span></p>
       <div class="scoreboard">
         ${this.scoreRow(m, m.order[0], counts[m.order[0]])}
         ${this.scoreRow(m, m.order[1], counts[m.order[1]])}
@@ -115,8 +116,8 @@ export class HudView {
     const myTurn = s.status === 'playing' && s.currentPlayer === m.viewer && !m.locked;
     const footer = `
       <div class="footer-links">
-        <button type="button" class="link" data-action="sound">サウンド：${m.muted ? 'オフ' : 'オン'}</button>
-        <button type="button" class="link" data-action="title">タイトルへ戻る</button>
+        <button type="button" class="btn btn-sm" data-action="sound">サウンド：${m.muted ? 'オフ' : 'オン'}</button>
+        <button type="button" class="btn btn-sm" data-action="title">← タイトルへ</button>
       </div>`;
 
     // 通常ルール: 手札は常に通常石なので、手札・タクティクスを出さない

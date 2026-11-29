@@ -25,6 +25,11 @@ const bgUrl = (file: string) => new URL(`${import.meta.env.BASE_URL}${file}`, do
 const BG_LANDSCAPE = bgUrl('title-bg-landscape.jpg');
 const BG_PORTRAIT = bgUrl('title-bg-portrait.jpg');
 
+/** タイトルと対局画面で共通の背景（画面の向きで画像を切り替える）。 */
+export function sceneBgHtml(variant: 'title' | 'game'): string {
+  return `<div class="scene-bg scene-bg--${variant}" aria-hidden="true" style="--bg-landscape: url('${BG_LANDSCAPE}'); --bg-portrait: url('${BG_PORTRAIT}')"></div>`;
+}
+
 export class TitleView {
   private screen: TitleScreen = 'menu';
 
@@ -49,7 +54,7 @@ export class TitleView {
     const body = screen === 'menu' ? this.menuHtml() : this.subHtml(screen);
     this.root.innerHTML = `
       <div class="title-screen" data-screen="${screen}">
-        <div class="title-bg" aria-hidden="true" style="--bg-landscape: url('${BG_LANDSCAPE}'); --bg-portrait: url('${BG_PORTRAIT}')"></div>
+        ${sceneBgHtml('title')}
         ${body}
         <footer class="title-ver">ver ${__APP_VERSION__}</footer>
       </div>`;
