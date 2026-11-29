@@ -44,14 +44,20 @@ export interface HandCard {
 
 export type CpuDifficulty = 'easy' | 'normal';
 
+/** ルールセット（dx = 特殊石＋タクティクス / classic = 通常のリバーシ）。 */
+export type Ruleset = 'dx' | 'classic';
+
 export type GameMode =
   | { readonly kind: 'vs_cpu'; readonly difficulty: CpuDifficulty; readonly cpuPlayer: Player }
-  | { readonly kind: 'score_attack'; readonly turnLimit: number; readonly humanPlayer: Player };
+  /** RTA: 開始から終局までの時間を競う（計測は UI 層。条件は RTA_RULESET / RTA_CPU_DIFFICULTY で固定）。 */
+  | { readonly kind: 'rta'; readonly cpuPlayer: Player }
+  /** 二人対戦（同じ端末で交互に操作。CPU なし）。 */
+  | { readonly kind: 'local' };
 
 export interface PlayerState {
   readonly mp: number;
   readonly hand: ReadonlyArray<HandCard>;
-  /** 1 回の石配置で発生した反転数の最大値（スコアアタックの最大コンボ）。 */
+  /** 1 回の石配置で発生した反転数の最大値（最大コンボ）。 */
   readonly maxCombo: number;
   /** 石を置いた回数。 */
   readonly placements: number;
@@ -61,7 +67,7 @@ export interface PlayerState {
 
 export type GameStatus = 'playing' | 'finished';
 
-export type GameEndReason = 'no_moves' | 'board_full' | 'turn_limit';
+export type GameEndReason = 'no_moves' | 'board_full';
 
 export interface GameResult {
   readonly winner: Player | 'draw';
@@ -74,6 +80,7 @@ export interface GameState {
   readonly currentPlayer: Player;
   readonly players: Readonly<Record<Player, PlayerState>>;
   readonly mode: GameMode;
+  readonly ruleset: Ruleset;
   /** 手番が切り替わるたびに +1（パスを含む）。1 始まり。 */
   readonly turnNumber: number;
   /** このターン既にタクティクスを使ったか（1 ターン 1 回まで）。 */
@@ -111,6 +118,7 @@ export type ActionErrorCode =
   | 'illegal_move'
   | 'tactics_already_used'
   | 'tactics_limit_reached'
+  | 'tactics_disabled'
   | 'insufficient_mp'
   | 'invalid_target';
 

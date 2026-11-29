@@ -11,7 +11,7 @@ import {
 } from '../src/core/board';
 import { resolveHits } from '../src/core/chain';
 import { TACTICS_IDS, canUseTactics, getTacticsTargets, remainingTacticsUses } from '../src/core/tactics';
-import { activateTactics, computeScore, createGame, getCurrentLegalMoves, playStone } from '../src/core/game';
+import { activateTactics, createGame, getCurrentLegalMoves, playStone } from '../src/core/game';
 import type { ActionResult, GameState, TurnEvent } from '../src/core/types';
 import { P, deepFreeze, hand, makeState, parseBoard } from './helpers';
 
@@ -345,15 +345,28 @@ describe('パス・終了・モード', () => {
     expect(state.status).toBe('playing');
   });
 
-  it('スコアアタック: 規定回数置いたら終了し、石数×100 + 最大コンボ×300', () => {
-    const s0 = createGame({ mode: { kind: 'score_attack', turnLimit: 1, humanPlayer: 'black' }, seed: 7 });
-    const normalIdx = s0.players.black.hand.findIndex((c) => c.stoneType !== 'cross');
-    const s = normalIdx >= 0 ? s0 : { ...s0, players: { ...s0.players, black: { ...s0.players.black, hand: hand('normal', 'normal', 'normal') } } };
-    const { state } = ok(playStone(s, Math.max(0, normalIdx), P(2, 3)));
-    expect(state.status).toBe('finished');
-    expect(state.result?.reason).toBe('turn_limit');
-    expect(computeScore(state, 'black')).toBe(4 * 100 + 1 * 300);
-    expect(playStone(state, 0, P(2, 2))).toMatchObject({ ok: false, error: { code: 'game_finished' } });
+  it('通常ルール: 手札は常に通常石、MP 0、タクティクスは使えない', () => {
+    const s = createGame({ mode: { kind: 'vs_cpu', difficulty: 'easy', cpuPlayer: 'white' }, ruleset: 'classic', seed: 7 });
+    expect(s.ruleset).toBe('classic');
+    expect(s.players.black.mp).toBe(0);
+    expect(s.players.black.hand.every((c) => c.stoneType === 'normal')).toBe(true);
+    expect(TACTICS_IDS.some((id) => canUseTactics({ ...s, players: { ...s.players, black: { ...s.players.black, mp: 99 } } }, id))).toBe(false);
+    expect(activateTactics({ ...s, players: { ...s.players, black: { ...s.players.black, mp: 99 } } }, { id: 'redraw' }))
+      .toMatchObject({ ok: false, error: { code: 'tactics_disabled' } });
+    // 何手進めても補充されるのは通常石のみ
+    let st = s;
+    for (let i = 0; i < 20 && st.status === 'playing'; i++) {
+      const opt = getCurrentLegalMoves(st).find((o) => o.moves.length > 0)!;
+      st = ok(playStone(st, opt.handIndex, opt.moves[0]!)).state;
+      for (const p of ['black', 'white'] as const) expect(st.players[p].hand.every((c) => c.stoneType === 'normal')).toBe(true);
+    }
+    for (const row of st.board) for (const c of row) expect(c.stoneType).toBe('normal');
+  });
+
+  it('DX ルールが既定で、開始時の MP は上限', () => {
+    const s = createGame({ mode: { kind: 'rta', cpuPlayer: 'black' }, seed: 7 });
+    expect(s.ruleset).toBe('dx');
+    expect(s.players.white.mp).toBe(MAX_MP);
   });
 });
 

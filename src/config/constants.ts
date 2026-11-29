@@ -2,7 +2,7 @@
  * ゲームバランス・ルールに関わる定数。
  * バランス調整は原則としてこのファイルだけを触れば済むように設計している。
  */
-import type { Player, StoneType, TacticsId } from '../core/types';
+import type { CpuDifficulty, Player, Ruleset, StoneType, TacticsId } from '../core/types';
 
 // ---------------------------------------------------------------------------
 // 盤面
@@ -94,17 +94,34 @@ export const TACTICS_COST: Readonly<Record<TacticsId, number>> = {
 export const TACTICS_USES_PER_GAME: number | null = null;
 
 // ---------------------------------------------------------------------------
-// モード / スコア
+// ルールセット / モード
 // ---------------------------------------------------------------------------
 
-/** スコアアタックの手数制限（プレイヤーが石を置いた回数）。 */
-export const SCORE_ATTACK_TURN_LIMIT = 15;
+export interface RulesetConfig {
+  /** 手札補充の石種出現重み。 */
+  readonly spawnWeights: Readonly<Record<StoneType, number>>;
+  /** タクティクスを使えるか。 */
+  readonly tacticsEnabled: boolean;
+  /** 開始時の MP。 */
+  readonly initialMp: number;
+}
 
-/** スコアアタック: 石 1 枚あたりの得点。 */
-export const SCORE_PER_STONE = 100;
+/**
+ * ルールセット。
+ *   dx     : 特殊石 + MP タクティクス（本作の標準ルール）
+ *   classic: 通常石のみ・タクティクスなしの標準的なリバーシ
+ */
+export const RULESETS: Readonly<Record<Ruleset, RulesetConfig>> = {
+  dx: { spawnWeights: STONE_SPAWN_WEIGHTS, tacticsEnabled: true, initialMp: INITIAL_MP },
+  classic: { spawnWeights: { normal: 1, bomb: 0, lock: 0, cross: 0 }, tacticsEnabled: false, initialMp: 0 },
+};
 
-/** スコアアタック: 最大コンボ 1 あたりの得点。 */
-export const SCORE_PER_MAX_COMBO = 300;
+/** RTA モードの固定条件（ルール・CPU 難易度）。記録の公平性のため選択不可にしている。 */
+export const RTA_RULESET: Ruleset = 'dx';
+export const RTA_CPU_DIFFICULTY: CpuDifficulty = 'easy';
+
+/** RTA の記録を残す件数。 */
+export const RTA_RECORD_LIMIT = 5;
 
 // ---------------------------------------------------------------------------
 // 安全装置

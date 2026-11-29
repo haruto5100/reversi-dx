@@ -6,6 +6,7 @@ import {
   HAND_SIZE,
   HIT_DAMAGE,
   HP_AFTER_FLIP,
+  RULESETS,
   MAX_CHAIN_STEPS,
   STONE_INITIAL_HP,
 } from '../config/constants';
@@ -135,7 +136,7 @@ export function applyPlacement(state: GameState, handIndex: number, pos: Positio
   events.push(...chain.events);
 
   // 手札補充（同じスロットに補充し、UI のカード位置を安定させる）
-  const drawn = drawCard(state.rngState, state.nextCardId);
+  const drawn = drawCard(state.rngState, state.nextCardId, RULESETS[state.ruleset].spawnWeights);
   const hand = ps.hand.map((c, i) => (i === handIndex ? drawn.card : c));
   if (hand.length !== HAND_SIZE) throw new Error(`Hand size invariant violated: ${hand.length}`);
   events.push({ type: 'card_drawn', player, card: drawn.card, handIndex });

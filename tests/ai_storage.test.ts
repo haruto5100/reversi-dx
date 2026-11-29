@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { chooseTactics, choosePlacement, isCpuPlayer, listTacticsOptions } from '../src/ai/ai';
+import { chooseTactics, choosePlacement, cpuDifficultyOf, isCpuPlayer, listTacticsOptions } from '../src/ai/ai';
 import { getCell, isLegalMove, posKey } from '../src/core/board';
 import { activateTactics, createGame, playStone } from '../src/core/game';
-import { GameStorage, LocalStorageAdapter, MemoryStorageAdapter } from '../src/storage/storage';
+import { GameStorage, LocalStorageAdapter, MemoryStorageAdapter, formatTime } from '../src/storage/storage';
 import { P, makeState, parseBoard } from './helpers';
 
 const E = '. . . . . . . .';
@@ -91,33 +91,39 @@ describe('AI', () => {
     expect(s.status).toBe('finished');
   });
 
-  it('isCpuPlayer はモードに応じて判定する', () => {
-    const vs = createGame({ mode: { kind: 'vs_cpu', difficulty: 'easy', cpuPlayer: 'white' }, seed: 1 });
-    const sa = createGame({ mode: { kind: 'score_attack', turnLimit: 15, humanPlayer: 'black' }, seed: 1 });
-    expect(isCpuPlayer(vs, 'white')).toBe(true);
-    expect(isCpuPlayer(vs, 'black')).toBe(false);
-    expect(isCpuPlayer(sa, 'white')).toBe(true);
-    expect(getCell(sa.board, P(3, 3)).owner).toBe('white');
-  });
+  it('isCpuPlayer / cpuDifficultyOf はモードに応じて判定する（RTA は Easy 固定）', () => {
+    const vs = createGame({ mode: { kind: 'vs_cpu', difficulty: 'normal', cpuPlayer: 'black' }, seed: 1 });
+    const rta = createGame({ mode: { kind: 'rta', cpuPlayer: 'white' }, seed: 1 });
+    expect(isCpuPlayer(vs, 'black')).toBe(true);
+    expect(isCpuPlayer(vs, 'white')).toBe(false);
+    expect(isCpuPlayer(rta, 'white')).toBe(true);
+    expect(cpuDifficultyOf(vs)).toBe('normal');
+    expect(cpuDifficultyOf(rta)).toBe('easy');
+    expect(getCell(rta.board, P(3, 3)).owner).toBe('white');
+    const local = createGame({ mode: { kind: 'local' }, seed: 1 });
+    expect(isCpuPlayer(local, 'black')).toBe(false);
+    expect(isCpuPlayer(local, 'white')).toBe(false);
+});
 });
 
 describe('Storage', () => {
-  it('ハイスコアは降順・上位5件で保存され、ランクを返す', () => {
+  const rec = (timeMs: number) => ({ timeMs, result: 'win' as const, stones: 40, opponentStones: 24, date: '2026-11-28T00:00:00.000Z' });
+
+  it('RTA 記録は速い順・上位 5 件で保存され、順位を返す', () => {
     const gs = new GameStorage(new MemoryStorageAdapter());
-    const mk = (score: number) => ({ score, stones: 10, maxCombo: 3, date: '2026-11-28T00:00:00.000Z' });
-    for (const sc of [500, 1500, 900, 300, 1200]) gs.addHighScore(mk(sc));
-    expect(gs.addHighScore(mk(1000)).rank).toBe(3);
-    expect(gs.addHighScore(mk(100)).rank).toBeNull();
-    expect(gs.loadHighScores().map((e) => e.score)).toEqual([1500, 1200, 1000, 900, 500]);
+    for (const t of [90_000, 60_000, 120_000, 75_000, 100_000]) gs.addRtaRecord(rec(t));
+    expect(gs.addRtaRecord(rec(70_000)).rank).toBe(2);
+    expect(gs.addRtaRecord(rec(500_000)).rank).toBeNull();
+    expect(gs.loadRtaRecords().map((r) => r.timeMs)).toEqual([60_000, 70_000, 75_000, 90_000, 100_000]);
   });
 
   it('壊れたデータや例外を投げるストレージでも落ちない', () => {
     const broken = new MemoryStorageAdapter();
-    broken.setItem('reversi-dx:v1:highscores', '{not json');
+    broken.setItem('reversi-dx:v1:rta', '{not json');
     broken.setItem('reversi-dx:v1:settings', '[1,2]');
     const gs = new GameStorage(broken);
-    expect(gs.loadHighScores()).toEqual([]);
-    expect(gs.loadSettings()).toEqual({ muted: false });
+    expect(gs.loadRtaRecords()).toEqual([]);
+    expect(gs.loadSettings()).toEqual({ muted: false, ruleset: 'dx' });
 
     const throwing = new LocalStorageAdapter({
       getItem: () => { throw new Error('denied'); },
@@ -125,13 +131,22 @@ describe('Storage', () => {
       removeItem: () => { throw new Error('denied'); },
     });
     const gs2 = new GameStorage(throwing);
-    expect(() => gs2.saveSettings({ muted: true })).not.toThrow();
-    expect(gs2.loadSettings()).toEqual({ muted: false });
+    expect(() => gs2.saveSettings({ muted: true, ruleset: 'classic' })).not.toThrow();
+    expect(gs2.loadSettings()).toEqual({ muted: false, ruleset: 'dx' });
   });
 
-  it('設定を保存・読み込みできる', () => {
-    const gs = new GameStorage(new MemoryStorageAdapter());
-    gs.saveSettings({ muted: true });
-    expect(gs.loadSettings()).toEqual({ muted: true });
+  it('設定（サウンド・ルール）を保存・読み込みでき、不正な値は既定値に戻る', () => {
+    const mem = new MemoryStorageAdapter();
+    const gs = new GameStorage(mem);
+    gs.saveSettings({ muted: true, ruleset: 'classic' });
+    expect(gs.loadSettings()).toEqual({ muted: true, ruleset: 'classic' });
+    mem.setItem('reversi-dx:v1:settings', JSON.stringify({ muted: 'yes', ruleset: 'hard' }));
+    expect(gs.loadSettings()).toEqual({ muted: false, ruleset: 'dx' });
+  });
+
+  it('formatTime は m:ss.cc 形式', () => {
+    expect(formatTime(0)).toBe('0:00.00');
+    expect(formatTime(83_456)).toBe('1:23.45');
+    expect(formatTime(3_600_000)).toBe('60:00.00');
   });
 });

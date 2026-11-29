@@ -4,7 +4,7 @@
  *   const r1 = activateTactics(state, { id: 'row_shift', row: 3 }); // 任意・1 ターン 1 回
  *   const r2 = playStone(r1.state, handIndex, pos);           // 必須。手番交代/パス/終了まで進む
  */
-import { FIRST_PLAYER, HAND_SIZE, INITIAL_MP, SCORE_PER_MAX_COMBO, SCORE_PER_STONE } from '../config/constants';
+import { FIRST_PLAYER, HAND_SIZE, RULESETS } from '../config/constants';
 import { countStones, createInitialBoard, getLegalMovesForHand, judgeTurnStart, opponentOf } from './board';
 import type { HandMoveOption } from './board';
 import { applyPlacement } from './chain';
@@ -20,6 +20,7 @@ import type {
   Player,
   PlayerState,
   Position,
+  Ruleset,
   TacticsAction,
   TurnEvent,
 } from './types';
@@ -28,17 +29,21 @@ export interface CreateGameOptions {
   readonly mode: GameMode;
   /** 乱数シード。同じシードなら同じ手札・メテオ結果になる。 */
   readonly seed: number;
+  /** ルールセット（既定 'dx'）。 */
+  readonly ruleset?: Ruleset;
   readonly firstPlayer?: Player;
 }
 
 export function createGame(options: CreateGameOptions): GameState {
+  const ruleset = options.ruleset ?? 'dx';
+  const config = RULESETS[ruleset];
   let rng = seedRng(options.seed);
   let id = 1;
   const make = (): PlayerState => {
-    const d = drawHand(rng, id, HAND_SIZE);
+    const d = drawHand(rng, id, HAND_SIZE, config.spawnWeights);
     rng = d.rngState;
     id = d.nextCardId;
-    return { mp: INITIAL_MP, hand: d.hand, maxCombo: 0, placements: 0, tacticsUsed: 0 };
+    return { mp: config.initialMp, hand: d.hand, maxCombo: 0, placements: 0, tacticsUsed: 0 };
   };
   const black = make();
   const white = make();
@@ -47,6 +52,7 @@ export function createGame(options: CreateGameOptions): GameState {
     currentPlayer: options.firstPlayer ?? FIRST_PLAYER,
     players: { black, white },
     mode: options.mode,
+    ruleset,
     turnNumber: 1,
     tacticsUsedThisTurn: false,
     explodedThisTurn: [],
@@ -70,10 +76,6 @@ export function computeResult(state: GameState, reason: GameEndReason): GameResu
   return { winner, reason, stoneCounts };
 }
 
-/** スコアアタックの得点: 石数 × SCORE_PER_STONE + 最大コンボ × SCORE_PER_MAX_COMBO。 */
-export function computeScore(state: GameState, player: Player): number {
-  return countStones(state.board)[player] * SCORE_PER_STONE + state.players[player].maxCombo * SCORE_PER_MAX_COMBO;
-}
 
 function finish(state: GameState, reason: GameEndReason, events: TurnEvent[]): GameState {
   const result = computeResult(state, reason);
@@ -106,24 +108,13 @@ function settleTurnStart(state: GameState, events: TurnEvent[]): GameState {
   }
 }
 
-function isTurnLimitReached(state: GameState): boolean {
-  if (state.mode.kind !== 'score_attack') return false;
-  return state.players[state.mode.humanPlayer].placements >= state.mode.turnLimit;
-}
-
 /** 石を置き、連鎖解決 → MP → 補充 → 手番交代（必要なら自動パス / 終了）まで進める。 */
 export function playStone(state: GameState, handIndex: number, pos: Position): ActionResult {
   const placed = applyPlacement(state, handIndex, pos);
   if (!placed.ok) return placed;
   const events = [...placed.events];
-  let next = placed.state;
-
-  if (isTurnLimitReached(next)) {
-    next = finish(next, 'turn_limit', events);
-  } else {
-    next = switchTurn(next, events);
-    next = settleTurnStart(next, events);
-  }
+  let next = switchTurn(placed.state, events);
+  next = settleTurnStart(next, events);
   return { ok: true, state: next, events };
 }
 

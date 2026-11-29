@@ -4,23 +4,23 @@
  */
 import { chooseTactics, choosePlacement, cpuDifficultyOf, isCpuPlayer } from '../ai/ai';
 import type { SoundManager } from '../audio/sound';
-import { CPU_THINK_DELAY_MS, MAX_MP, SCORE_ATTACK_TURN_LIMIT, TACTICS_USES_PER_GAME } from '../config/constants';
+import { CPU_THINK_DELAY_MS, RTA_RULESET, RULESETS } from '../config/constants';
 import { countStones, opponentOf, posKey } from '../core/board';
-import { activateTactics, computeScore, createGame, getCurrentLegalMoves, playStone } from '../core/game';
+import { activateTactics, createGame, getCurrentLegalMoves, playStone } from '../core/game';
 import { getTacticsTargets, isTargetedTactics } from '../core/tactics';
-import type { ActionResult, CpuDifficulty, GameMode, GameState, Player, Position, TacticsId, TurnEvent } from '../core/types';
-import type { GameStorage, HighScoreEntry } from '../storage/storage';
+import type { ActionResult, GameMode, GameState, Player, Position, TacticsId, TurnEvent } from '../core/types';
+import { formatTime, type GameStorage, type RtaRecord } from '../storage/storage';
 import { BoardView, type BoardOverlay } from './boardView';
-import { HudView, type HudAction } from './hudView';
+import { HudView, modeLabel, type HudAction } from './hudView';
 import { PLAYER_LABEL, TACTICS_LABEL } from './labels';
+import { TitleView, type ModeChoice } from './titleView';
 
-const HUMAN: Player = 'black';
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-
-type ModeChoice = { kind: 'vs_cpu'; difficulty: CpuDifficulty } | { kind: 'score_attack' };
 
 export class App {
   private state: GameState | null = null;
+  /** このゲームで人間が持つ色（開始時にランダムで決定）。 */
+  private human: Player = 'black';
   private lastMode: ModeChoice | null = null;
   private selectedCard: number | null = null;
   private tacticsMode: TacticsId | null = null;
@@ -30,9 +30,14 @@ export class App {
   private message = '';
   /** タイトルに戻ったら進行中の非同期処理（CPU 手番・再生）を打ち切るための世代番号。 */
   private generation = 0;
+  /** RTA 計測（開始時刻と終了時の確定タイム）。 */
+  private rtaStart: number | null = null;
+  private rtaFinal: number | null = null;
+  private rtaTimer: number | null = null;
 
   private readonly board: BoardView;
   private readonly hud: HudView;
+  private readonly title: TitleView;
   private readonly gameEl: HTMLElement;
   private readonly overlayEl: HTMLElement;
 
@@ -43,6 +48,7 @@ export class App {
   ) {
     this.board = new BoardView((pos) => this.onCellClick(pos));
     this.hud = new HudView((a) => this.onHudAction(a));
+    this.title = new TitleView(root, storage, sound, (c) => this.startGame(c), () => this.toggleSound());
 
     this.gameEl = document.createElement('main');
     this.gameEl.className = 'game';
@@ -72,48 +78,9 @@ export class App {
 
   showTitle(): void {
     this.generation++;
+    this.stopRtaTimer();
     this.state = null;
-    const scores = this.storage.loadHighScores();
-    const rows = scores.length
-      ? scores.map((s, i) => `<li><span class="rank">${i + 1}</span><b>${s.score.toLocaleString()}</b><small>石${s.stones} / 最大コンボ${s.maxCombo} / ${s.date.slice(0, 10)}</small></li>`).join('')
-      : '<li class="none">まだ記録がありません</li>';
-    this.root.innerHTML = `
-      <div class="title-screen">
-        <h1 class="logo">リバーシ<span>DX</span></h1>
-        <p class="tagline">特殊石の連鎖 × MPタクティクスで盤面をひっくり返せ</p>
-        <div class="mode-buttons">
-          <button type="button" class="btn big" data-mode="easy">VS CPU <small>Easy</small></button>
-          <button type="button" class="btn big" data-mode="normal">VS CPU <small>Normal</small></button>
-          <button type="button" class="btn big primary" data-mode="score">スコアアタック <small>${SCORE_ATTACK_TURN_LIMIT}手</small></button>
-        </div>
-        <section class="highscores">
-          <h2>スコアアタック ハイスコア</h2>
-          <ol>${rows}</ol>
-        </section>
-        <details class="rules">
-          <summary>あそびかた</summary>
-          <ul>
-            <li>手札（3枚）から石を選んで置きます。基本はオセロと同じ挟み込みです。</li>
-            <li><b>ボム石</b>：ひっくり返ると周囲8マスの相手石を誘爆します。</li>
-            <li><b>ロック石</b>：1回目はヒビが入るだけ。2回目で反転します。</li>
-            <li><b>クロス石</b>：置いたとき上下左右の相手石も反転させます。</li>
-            <li>MP は最初に ${MAX_MP} あり、ゲーム中は増えません。石を置く前に MP を使ってタクティクスを発動できます（1ターン1回${TACTICS_USES_PER_GAME === null ? '' : `、1ゲーム${TACTICS_USES_PER_GAME}回まで`}）。</li>
-            <li>タクティクス：<b>起爆</b>（自分のボムを爆発）／<b>強化</b>（自分の石をロック石に）／<b>解除</b>（相手の特殊石を通常石に）／<b>手札交換</b>。</li>
-          </ul>
-        </details>
-        <button type="button" class="btn small" data-action="sound">${this.sound.isMuted() ? '🔇 サウンドOFF' : '🔊 サウンドON'}</button>
-      </div>`;
-    this.root.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((b) =>
-      b.addEventListener('click', () => {
-        const m = b.dataset.mode;
-        this.sound.select();
-        this.startGame(m === 'score' ? { kind: 'score_attack' } : { kind: 'vs_cpu', difficulty: m === 'normal' ? 'normal' : 'easy' });
-      }),
-    );
-    this.root.querySelector('[data-action="sound"]')?.addEventListener('click', () => {
-      this.toggleSound();
-      this.showTitle();
-    });
+    this.title.show('menu');
   }
 
   // -------------------------------------------------------------------------
@@ -123,32 +90,76 @@ export class App {
   startGame(choice: ModeChoice): void {
     this.generation++;
     this.lastMode = choice;
+    // CPU 対戦は先手・後手をランダムに。二人対戦は黒（先手）から
+    this.human = choice.kind === 'local' || Math.random() < 0.5 ? 'black' : 'white';
+    const cpuPlayer = opponentOf(this.human);
     const mode: GameMode =
-      choice.kind === 'vs_cpu'
-        ? { kind: 'vs_cpu', difficulty: choice.difficulty, cpuPlayer: opponentOf(HUMAN) }
-        : { kind: 'score_attack', turnLimit: SCORE_ATTACK_TURN_LIMIT, humanPlayer: HUMAN };
-    this.state = createGame({ mode, seed: (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0 });
+      choice.kind === 'vs_cpu' ? { kind: 'vs_cpu', difficulty: choice.difficulty, cpuPlayer }
+      : choice.kind === 'rta' ? { kind: 'rta', cpuPlayer }
+      : { kind: 'local' };
+    const ruleset = choice.kind === 'rta' ? RTA_RULESET : choice.ruleset;
+    this.state = createGame({ mode, ruleset, seed: (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0 });
     this.selectedCard = null;
     this.tacticsMode = null;
     this.lastPlaced = null;
     this.locked = false;
     this.cpuThinking = false;
-    this.message = 'あなたの番です（黒）';
+    this.message =
+      choice.kind === 'local' ? '黒（先手）の番です'
+      : this.human === 'black' ? 'あなたは黒（先手）です'
+      : 'あなたは白（後手）です。CPU から始めます';
     this.overlayEl.className = 'overlay hidden';
     this.root.innerHTML = '';
     this.root.append(this.gameEl, this.overlayEl);
+    this.gameEl.dataset.ruleset = ruleset;
+
+    this.stopRtaTimer();
+    this.rtaStart = null;
+    this.rtaFinal = null;
+    if (choice.kind === 'rta') {
+      this.rtaStart = performance.now();
+      this.rtaTimer = window.setInterval(() => this.hud.setTimer(this.rtaElapsed() ?? 0), 50);
+    }
+
     this.autoSelectCard();
     this.render();
+
+    // CPU が先手なら CPU から
+    if (isCpuPlayer(this.state, this.state.currentPlayer)) {
+      const gen = this.generation;
+      void (async () => {
+        await this.runCpuTurns(gen);
+        if (gen === this.generation) this.finishOrPrompt();
+      })();
+    }
+  }
+
+  private rtaElapsed(): number | null {
+    if (this.rtaFinal !== null) return this.rtaFinal;
+    return this.rtaStart === null ? null : performance.now() - this.rtaStart;
+  }
+
+  private stopRtaTimer(): void {
+    if (this.rtaTimer !== null) window.clearInterval(this.rtaTimer);
+    this.rtaTimer = null;
+  }
+
+  private isLocal(): boolean {
+    return this.state?.mode.kind === 'local';
+  }
+
+  /** 手札を見せて操作させるプレイヤー（二人対戦では手番側）。 */
+  private viewer(): Player {
+    return this.isLocal() && this.state ? this.state.currentPlayer : this.human;
   }
 
   private humanCanAct(): boolean {
-    return !!this.state && this.state.status === 'playing' && this.state.currentPlayer === HUMAN && !this.locked;
+    return !!this.state && this.state.status === 'playing' && this.state.currentPlayer === this.viewer() && !this.locked;
   }
 
   private playableCards(): Set<number> {
-    if (!this.state) return new Set();
-    const moves = getCurrentLegalMoves(this.state);
-    return new Set(this.state.currentPlayer === HUMAN ? moves.filter((o) => o.moves.length > 0).map((o) => o.handIndex) : []);
+    if (!this.state || this.state.currentPlayer !== this.viewer()) return new Set();
+    return new Set(getCurrentLegalMoves(this.state).filter((o) => o.moves.length > 0).map((o) => o.handIndex));
   }
 
   /** 選択中カードが使えなければ、置ける最初のカードを自動選択。 */
@@ -171,12 +182,7 @@ export class App {
     if (interactive && this.tacticsMode !== null && isTargetedTactics(this.tacticsMode)) {
       targets = new Set(getTacticsTargets(s, this.tacticsMode).map(posKey));
     }
-    return {
-      placeable,
-      targets,
-      lastPlaced: this.lastPlaced,
-      interactive,
-    };
+    return { placeable, targets, lastPlaced: this.lastPlaced, interactive };
   }
 
   private render(): void {
@@ -189,16 +195,21 @@ export class App {
   private renderHud(): void {
     const s = this.state;
     if (!s) return;
+    const local = this.isLocal();
     this.hud.render({
       state: s,
-      human: HUMAN,
+      viewer: this.viewer(),
+      order: local ? ['black', 'white'] : [this.human, opponentOf(this.human)],
+      names: local ? { black: '黒', white: '白' } : ({ [this.human]: 'あなた', [opponentOf(this.human)]: 'CPU' } as Record<Player, string>),
+      cpuPlayer: local ? null : opponentOf(this.human),
       selectedCard: this.selectedCard,
       tacticsMode: this.tacticsMode,
-      locked: this.locked || s.currentPlayer !== HUMAN,
+      locked: this.locked || s.currentPlayer !== this.viewer(),
       cpuThinking: this.cpuThinking,
       message: this.message,
       playableCards: this.playableCards(),
       muted: this.sound.isMuted(),
+      rtaMs: this.rtaElapsed(),
     });
   }
 
@@ -231,7 +242,7 @@ export class App {
           return;
         }
         this.tacticsMode = a.id;
-            this.sound.select();
+        this.sound.select();
         this.render();
         return;
       case 'confirm':
@@ -249,7 +260,9 @@ export class App {
   private onKey(e: KeyboardEvent): void {
     if (!this.state || e.repeat) return;
     if (e.key === 'Escape') this.cancelTactics();
-    if (['1', '2', '3'].includes(e.key) && this.tacticsMode === null) this.onHudAction({ type: 'card', index: Number(e.key) - 1 });
+    if (RULESETS[this.state.ruleset].tacticsEnabled && ['1', '2', '3'].includes(e.key) && this.tacticsMode === null) {
+      this.onHudAction({ type: 'card', index: Number(e.key) - 1 });
+    }
   }
 
   private onCellClick(pos: Position): void {
@@ -285,7 +298,7 @@ export class App {
 
   private toggleSound(): void {
     this.sound.setMuted(!this.sound.isMuted());
-    this.storage.saveSettings({ muted: this.sound.isMuted() });
+    this.storage.saveSettings({ ...this.storage.loadSettings(), muted: this.sound.isMuted() });
   }
 
   // -------------------------------------------------------------------------
@@ -328,8 +341,7 @@ export class App {
         this.renderHud();
         return this.board.playEvent(ev, this.sound);
       case 'tactics_activated': {
-        const name = TACTICS_LABEL[ev.action.id];
-        this.message = `${this.nameOf(ev.player)}のタクティクス「${name}」！`;
+        this.message = `${this.nameOf(ev.player)}：${TACTICS_LABEL[ev.action.id]}`;
         this.renderHud();
         if (ev.action.id === 'redraw') this.sound.redraw();
         else this.sound.tactics();
@@ -346,6 +358,12 @@ export class App {
         this.sound.pass();
         return sleep(900);
       case 'game_over':
+        // RTA はここで計測を止める（結果画面の表示待ちを含めない）
+        if (this.rtaStart !== null && this.rtaFinal === null) {
+          this.rtaFinal = performance.now() - this.rtaStart;
+          this.stopRtaTimer();
+        }
+        return;
       case 'turn_changed':
       case 'card_drawn':
         return;
@@ -355,7 +373,8 @@ export class App {
   }
 
   private nameOf(p: Player): string {
-    return p === HUMAN ? 'あなた' : `CPU（${PLAYER_LABEL[p]}）`;
+    if (this.isLocal()) return PLAYER_LABEL[p];
+    return p === this.human ? 'あなた' : `CPU（${PLAYER_LABEL[p]}）`;
   }
 
   private async runCpuTurns(gen: number): Promise<void> {
@@ -396,37 +415,53 @@ export class App {
       this.showResult(s);
       return;
     }
+    if (this.isLocal()) this.selectedCard = null; // 手札が入れ替わるので選択をリセット
     this.autoSelectCard();
-    if (!this.message.includes('パス')) this.message = 'あなたの番です（黒）';
-    else this.message += ' ― あなたの番です';
+    const you = this.isLocal() ? `${PLAYER_LABEL[s.currentPlayer]}の番です` : `あなたの番です（${PLAYER_LABEL[this.human]}）`;
+    this.message = this.message.includes('パス') ? `${this.message}。${you}` : you;
     this.render();
   }
 
   private showResult(s: GameState): void {
     const result = s.result!;
     const counts = countStones(s.board);
-    const win = result.winner === HUMAN;
-    let title = result.winner === 'draw' ? '引き分け' : win ? 'あなたの勝ち！' : 'あなたの負け…';
-    const reason = { no_moves: '両者とも置ける場所がなくなりました', board_full: '盤面が埋まりました', turn_limit: `${SCORE_ATTACK_TURN_LIMIT}手に到達しました` }[result.reason];
-    let extra = '';
-    if (s.mode.kind === 'score_attack') {
-      const score = computeScore(s, HUMAN);
-      const entry: HighScoreEntry = { score, stones: counts[HUMAN], maxCombo: s.players[HUMAN].maxCombo, date: new Date().toISOString() };
-      const { rank } = this.storage.addHighScore(entry);
-      title = 'スコアアタック終了';
-      extra = `
-        <div class="score-big">${score.toLocaleString()}<small>点</small></div>
-        <div class="score-detail">石 ${counts[HUMAN]} × 100 ＋ 最大コンボ ${s.players[HUMAN].maxCombo} × 300</div>
-        ${rank ? `<div class="rank-in">🏆 ハイスコア ${rank} 位にランクイン！</div>` : ''}`;
+    const me = this.human;
+    const opp = opponentOf(me);
+    const local = s.mode.kind === 'local';
+    const outcome: RtaRecord['result'] = result.winner === 'draw' ? 'draw' : result.winner === me ? 'win' : 'lose';
+    const title = local
+      ? result.winner === 'draw' ? '引き分け' : `${PLAYER_LABEL[result.winner]}の勝ち`
+      : { win: '勝ち', lose: '負け', draw: '引き分け' }[outcome];
+    const label = (p: Player) => (local ? PLAYER_LABEL[p] : p === me ? `あなた（${PLAYER_LABEL[p]}）` : `CPU（${PLAYER_LABEL[p]}）`);
+    const [first, second] = local ? (['black', 'white'] as const) : ([me, opp] as const);
+    const reason = { no_moves: '両者とも置ける場所がなくなりました', board_full: '盤面が埋まりました' }[result.reason];
+
+    let rta = '';
+    if (s.mode.kind === 'rta') {
+      const timeMs = this.rtaElapsed() ?? 0;
+      const { rank } = this.storage.addRtaRecord({
+        timeMs,
+        result: outcome,
+        stones: counts[me],
+        opponentStones: counts[opp],
+        date: new Date().toISOString(),
+      });
+      rta = `
+        <div class="result-time">${formatTime(timeMs)}</div>
+        <p class="result-rank">${rank ? `自己ベスト ${rank} 位` : '記録の上位 5 件には入りませんでした'}</p>`;
     }
-    this.sound.gameOver(s.mode.kind === 'score_attack' ? true : win);
+    this.sound.gameOver(local || outcome !== 'lose');
     this.overlayEl.innerHTML = `
-      <div class="result-card">
-        <h2>${title}</h2>
-        <p class="reason">${reason}</p>
-        <div class="final-count"><span class="stone black type-normal mini"></span>${counts.black} － ${counts.white}<span class="stone white type-normal mini"></span></div>
-        ${extra}
-        <div class="result-buttons">
+      <div class="result" role="dialog" aria-label="結果">
+        <p class="result-mode">${modeLabel(s)}</p>
+        <h2 class="result-title">${title}</h2>
+        ${rta}
+        <p class="result-count">
+          <span>${label(first)}<b>${counts[first]}</b></span>
+          <span>${label(second)}<b>${counts[second]}</b></span>
+        </p>
+        <p class="result-reason">${reason}</p>
+        <div class="result-actions">
           <button type="button" class="btn primary" data-action="retry">もう一度</button>
           <button type="button" class="btn" data-action="title">タイトルへ</button>
         </div>

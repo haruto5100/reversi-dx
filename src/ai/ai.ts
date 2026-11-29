@@ -5,7 +5,7 @@
  *
  * 乱数は引数 `random`（[0,1) を返す関数）で注入する。テストでは固定シード関数を渡せる。
  */
-import { AI_TACTICS_GAIN_PER_MP, AI_TACTICS_PROBABILITY, AI_WEIGHTS, BOARD_SIZE, TACTICS_COST } from '../config/constants';
+import { AI_TACTICS_GAIN_PER_MP, AI_TACTICS_PROBABILITY, AI_WEIGHTS, BOARD_SIZE, RTA_CPU_DIFFICULTY, TACTICS_COST } from '../config/constants';
 import {
   countStones,
   getCell,
@@ -189,12 +189,12 @@ export function chooseTactics(
   return best && best.gain > 0 ? best.action : null;
 }
 
-/** CPU 側の難易度（スコアアタックの CPU は Easy 相当）。 */
+/** CPU 側の難易度（RTA は RTA_CPU_DIFFICULTY 固定）。 */
 export function cpuDifficultyOf(state: GameState): CpuDifficulty {
-  return state.mode.kind === 'vs_cpu' ? state.mode.difficulty : 'easy';
+  return state.mode.kind === 'vs_cpu' ? state.mode.difficulty : RTA_CPU_DIFFICULTY;
 }
 
 /** そのプレイヤーが CPU か。 */
 export function isCpuPlayer(state: GameState, player: Player): boolean {
-  return state.mode.kind === 'vs_cpu' ? state.mode.cpuPlayer === player : state.mode.humanPlayer !== player;
+  return state.mode.kind !== 'local' && state.mode.cpuPlayer === player;
 }

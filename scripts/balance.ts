@@ -9,8 +9,8 @@ import { chooseTactics, choosePlacement } from '../src/ai/ai';
 import { MAX_MP, STONE_SPAWN_WEIGHTS, TACTICS_COST } from '../src/config/constants';
 import { countStones } from '../src/core/board';
 import { TACTICS_IDS, canUseTactics } from '../src/core/tactics';
-import { activateTactics, computeScore, createGame, playStone } from '../src/core/game';
-import type { CpuDifficulty, GameMode, GameState, Player, TacticsId, TurnEvent } from '../src/core/types';
+import { activateTactics, createGame, playStone } from '../src/core/game';
+import type { CpuDifficulty, GameMode, GameState, Player, Ruleset, TacticsId, TurnEvent } from '../src/core/types';
 
 /** aggressive = Normal の評価で、少しでも得なら毎ターンタクティクスを使う（MP を早く使い切る人間の代理） */
 type Brain = CpuDifficulty | 'aggressive';
@@ -29,7 +29,6 @@ interface GameStats {
   mpLeft: number;
   affordable: Record<TacticsId, number>;
   placementTurns: number;
-  score: number;
   margin: number;
   aiMs: number[];
 }
@@ -41,13 +40,13 @@ function seeded(seed: number): () => number {
   return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 
-function playGame(seed: number, mode: GameMode, brains: Record<Player, Brain>): GameStats {
-  let s: GameState = createGame({ mode, seed });
+function playGame(seed: number, mode: GameMode, brains: Record<Player, Brain>, ruleset: Ruleset): GameStats {
+  let s: GameState = createGame({ mode, seed, ruleset });
   const rnd = seeded(seed * 7919 + 1);
   const st: GameStats = {
     winner: 'draw', reason: '', turns: 0, placements: 0, flips: 0, explosions: 0, cracks: 0, maxChain: 0,
     tactics: zero(), mpLeft: 0,
-    affordable: zero(), placementTurns: 0, score: 0, margin: 0, aiMs: [],
+    affordable: zero(), placementTurns: 0, margin: 0, aiMs: [],
   };
   const tally = (events: ReadonlyArray<TurnEvent>) => {
     let flips = 0;
@@ -97,7 +96,6 @@ function playGame(seed: number, mode: GameMode, brains: Record<Player, Brain>): 
   st.turns = s.turnNumber;
   st.margin = counts.black - counts.white;
   st.mpLeft = s.players.black.mp + s.players.white.mp;
-  st.score = computeScore(s, 'black');
   return st;
 }
 
@@ -108,7 +106,7 @@ const quant = (xs: number[], q: number) => {
   return a[Math.min(a.length - 1, Math.floor(q * a.length))] ?? 0;
 };
 
-function report(label: string, games: GameStats[], scoreMode = false): void {
+function report(label: string, games: GameStats[]): void {
   const n = games.length;
   const wins = { black: 0, white: 0, draw: 0 };
   const reasons: Record<string, number> = {};
@@ -132,10 +130,6 @@ function report(label: string, games: GameStats[], scoreMode = false): void {
   console.log(`1配置あたり反転 ${(sum('flips') / placements).toFixed(2)}   1局の爆発 ${(sum('explosions') / n).toFixed(1)}   ヒビ ${(sum('cracks') / n).toFixed(1)}   最大連鎖 平均 ${avg(games.map((g) => g.maxChain)).toFixed(1)} / p90 ${quant(games.map((g) => g.maxChain), 0.9)}`);
   console.log(`終局時の残りMP(1人平均) ${(sum('mpLeft') / n / 2).toFixed(1)} / ${MAX_MP}   使用可能だった手番率 ${TACTICS_IDS.map((id) => `${id} ${pct(affordable[id], turns)}`).join(' ')}`);
   console.log(`タクティクス使用/局 ${TACTICS_IDS.map((id) => `${id} ${(tactics[id] / n).toFixed(2)}`).join(' ')}`);
-  if (scoreMode) {
-    const sc = games.map((g) => g.score);
-    console.log(`スコア 平均 ${avg(sc).toFixed(0)} / 中央 ${quant(sc, 0.5)} / p90 ${quant(sc, 0.9)} / 最大 ${Math.max(...sc)}`);
-  }
   console.log(`AI思考時間 平均 ${avg(ms).toFixed(1)}ms / p99 ${quant(ms, 0.99).toFixed(1)}ms / 最大 ${Math.max(...ms).toFixed(1)}ms`);
 }
 
@@ -143,13 +137,12 @@ const N = Number(process.argv[2] ?? 100);
 console.log(`STONE_SPAWN_WEIGHTS=${JSON.stringify(STONE_SPAWN_WEIGHTS)} TACTICS_COST=${JSON.stringify(TACTICS_COST)} MAX_MP=${MAX_MP}`);
 const only = process.argv[3]; // 'quick' なら主要マッチアップのみ
 const vs = (difficulty: CpuDifficulty): GameMode => ({ kind: 'vs_cpu', difficulty, cpuPlayer: 'white' });
-const sa: GameMode = { kind: 'score_attack', turnLimit: 15, humanPlayer: 'black' };
-const run = (label: string, mode: GameMode, brains: Record<Player, Brain>, scoreMode = false) =>
-  report(label, Array.from({ length: N }, (_, i) => playGame(1000 + i, mode, brains)), scoreMode);
+const run = (label: string, mode: GameMode, brains: Record<Player, Brain>, ruleset: Ruleset = 'dx') =>
+  report(label, Array.from({ length: N }, (_, i) => playGame(1000 + i, mode, brains, ruleset)));
 
 if (!only) run('Easy vs Easy（先手有利の確認）', vs('easy'), { black: 'easy', white: 'easy' });
 run('Normal vs Normal（先手有利の確認）', vs('normal'), { black: 'normal', white: 'normal' });
 run('ランダム人間(黒) vs CPU Normal', vs('normal'), { black: 'easy', white: 'normal' });
 run('積極使用(黒) vs Normal（タクティクスの強さの確認）', vs('normal'), { black: 'aggressive', white: 'normal' });
-if (!only) run('スコアアタック: ランダム(黒) vs Easy', sa, { black: 'easy', white: 'easy' }, true);
-if (!only) run('スコアアタック: Normal相当(黒) vs Easy', sa, { black: 'normal', white: 'easy' }, true);
+if (!only) run('通常ルール: Normal vs Normal（先手有利の確認）', vs('normal'), { black: 'normal', white: 'normal' }, 'classic');
+if (!only) run('RTA 条件: ランダム(黒) vs Easy（手番数＝タイムの目安）', { kind: 'rta', cpuPlayer: 'white' }, { black: 'easy', white: 'easy' });

@@ -8,7 +8,7 @@
  *   defuse  （解除）: 相手の特殊石 1 つを通常石に戻す（ボムの誘爆・ロックの耐久・クロスを無効化）。
  *   redraw  （手札交換）: 手札をすべて捨てて引き直す。
  */
-import { HAND_SIZE, LOCK_INITIAL_HP, TACTICS_COST, TACTICS_USES_PER_GAME } from '../config/constants';
+import { HAND_SIZE, LOCK_INITIAL_HP, RULESETS, TACTICS_COST, TACTICS_USES_PER_GAME } from '../config/constants';
 import { DIRECTIONS_8, allPositions, getCell, inBounds, opponentOf, posKey, setCell } from './board';
 import { resolveHits } from './chain';
 import { drawHand } from './deck';
@@ -63,7 +63,8 @@ export function remainingTacticsUses(state: GameState, player: Player = state.cu
 
 /** 発動可否（状態・MP・回数・対象の有無）。 */
 export function canUseTactics(state: GameState, id: TacticsId): boolean {
-  if (state.status !== 'playing' || state.tacticsUsedThisTurn || remainingTacticsUses(state) === 0) return false;
+  if (state.status !== 'playing' || !RULESETS[state.ruleset].tacticsEnabled) return false;
+  if (state.tacticsUsedThisTurn || remainingTacticsUses(state) === 0) return false;
   if (state.players[state.currentPlayer].mp < TACTICS_COST[id]) return false;
   return isTargetedTactics(id) ? getTacticsTargets(state, id).length > 0 : true;
 }
@@ -76,6 +77,9 @@ const TARGET_ERROR: Record<TargetedTacticsId, string> = {
 
 export function validateTactics(state: GameState, action: TacticsAction): ActionError | null {
   if (state.status !== 'playing') return { code: 'game_finished', message: 'ゲームは終了しています' };
+  if (!RULESETS[state.ruleset].tacticsEnabled) {
+    return { code: 'tactics_disabled', message: 'このルールではタクティクスを使えません' };
+  }
   if (state.tacticsUsedThisTurn) {
     return { code: 'tactics_already_used', message: 'タクティクスは 1 ターンに 1 回までです' };
   }
@@ -151,7 +155,7 @@ export function applyTactics(state: GameState, action: TacticsAction): ActionRes
       break;
     }
     case 'redraw': {
-      const drawn = drawHand(rngState, nextCardId, HAND_SIZE);
+      const drawn = drawHand(rngState, nextCardId, HAND_SIZE, RULESETS[state.ruleset].spawnWeights);
       hand = drawn.hand;
       rngState = drawn.rngState;
       nextCardId = drawn.nextCardId;

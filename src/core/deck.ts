@@ -29,8 +29,9 @@ export function drawStoneType(
 export function drawCard(
   rngState: number,
   nextCardId: number,
+  weights: Readonly<Record<StoneType, number>> = STONE_SPAWN_WEIGHTS,
 ): { readonly card: HandCard; readonly rngState: number; readonly nextCardId: number } {
-  const drawn = drawStoneType(rngState);
+  const drawn = drawStoneType(rngState, weights);
   return {
     card: { id: nextCardId, stoneType: drawn.stoneType },
     rngState: drawn.rngState,
@@ -43,12 +44,13 @@ export function drawHand(
   rngState: number,
   nextCardId: number,
   count: number,
+  weights: Readonly<Record<StoneType, number>> = STONE_SPAWN_WEIGHTS,
 ): { readonly hand: ReadonlyArray<HandCard>; readonly rngState: number; readonly nextCardId: number } {
   const hand: HandCard[] = [];
   let rng = rngState;
   let id = nextCardId;
   for (let i = 0; i < count; i++) {
-    const d = drawCard(rng, id);
+    const d = drawCard(rng, id, weights);
     hand.push(d.card);
     rng = d.rngState;
     id = d.nextCardId;

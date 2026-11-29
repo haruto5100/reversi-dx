@@ -1,3 +1,6 @@
+import { RTA_RECORD_LIMIT } from '../config/constants';
+import type { Ruleset } from '../core/types';
+
 /**
  * 永続化の抽象化。将来のファイル保存・Steam Cloud 移行時は StorageAdapter の実装を差し替えるだけで済む。
  */
@@ -76,28 +79,37 @@ export function createDefaultStorage(): StorageAdapter {
 // ---------------------------------------------------------------------------
 
 const KEY_PREFIX = 'reversi-dx:v1:';
-const HIGH_SCORE_KEY = `${KEY_PREFIX}highscores`;
+const RTA_KEY = `${KEY_PREFIX}rta`;
 const SETTINGS_KEY = `${KEY_PREFIX}settings`;
-export const HIGH_SCORE_LIMIT = 5;
 
-export interface HighScoreEntry {
-  readonly score: number;
+export interface RtaRecord {
+  /** 開始から終局までの経過時間（ミリ秒）。 */
+  readonly timeMs: number;
+  /** プレイヤーから見た結果。 */
+  readonly result: 'win' | 'lose' | 'draw';
+  /** 終局時の石数（自分 / 相手）。 */
   readonly stones: number;
-  readonly maxCombo: number;
+  readonly opponentStones: number;
   /** ISO 8601 */
   readonly date: string;
 }
 
 export interface Settings {
   readonly muted: boolean;
+  /** タイトルで最後に選んだルール。 */
+  readonly ruleset: Ruleset;
 }
 
-const DEFAULT_SETTINGS: Settings = { muted: false };
+const DEFAULT_SETTINGS: Settings = { muted: false, ruleset: 'dx' };
 
-function isHighScoreEntry(v: unknown): v is HighScoreEntry {
+function isRtaRecord(v: unknown): v is RtaRecord {
   if (!v || typeof v !== 'object') return false;
   const o = v as Record<string, unknown>;
-  return typeof o.score === 'number' && typeof o.stones === 'number' && typeof o.maxCombo === 'number' && typeof o.date === 'string';
+  return (
+    typeof o.timeMs === 'number' && Number.isFinite(o.timeMs) &&
+    (o.result === 'win' || o.result === 'lose' || o.result === 'draw') &&
+    typeof o.stones === 'number' && typeof o.opponentStones === 'number' && typeof o.date === 'string'
+  );
 }
 
 function readJson(storage: StorageAdapter, key: string): unknown {
@@ -113,30 +125,41 @@ function readJson(storage: StorageAdapter, key: string): unknown {
 export class GameStorage {
   constructor(private readonly storage: StorageAdapter) {}
 
-  loadHighScores(): HighScoreEntry[] {
-    const data = readJson(this.storage, HIGH_SCORE_KEY);
+  /** RTA の記録（速い順、上位 RTA_RECORD_LIMIT 件）。 */
+  loadRtaRecords(): RtaRecord[] {
+    const data = readJson(this.storage, RTA_KEY);
     if (!Array.isArray(data)) return [];
-    return data.filter(isHighScoreEntry).sort((a, b) => b.score - a.score).slice(0, HIGH_SCORE_LIMIT);
+    return data.filter(isRtaRecord).sort((a, b) => a.timeMs - b.timeMs).slice(0, RTA_RECORD_LIMIT);
   }
 
-  /** 記録を追加し、ランクイン順位（1 始まり。圏外なら null）を返す。 */
-  addHighScore(entry: HighScoreEntry): { rank: number | null; list: HighScoreEntry[] } {
-    const merged = [...this.loadHighScores(), entry].sort((a, b) => b.score - a.score);
-    const list = merged.slice(0, HIGH_SCORE_LIMIT);
-    const idx = list.indexOf(entry);
-    this.storage.setItem(HIGH_SCORE_KEY, JSON.stringify(list));
+  /** 記録を追加し、順位（1 始まり。圏外なら null）を返す。 */
+  addRtaRecord(record: RtaRecord): { rank: number | null; list: RtaRecord[] } {
+    const list = [...this.loadRtaRecords(), record].sort((a, b) => a.timeMs - b.timeMs).slice(0, RTA_RECORD_LIMIT);
+    const idx = list.indexOf(record);
+    this.storage.setItem(RTA_KEY, JSON.stringify(list));
     return { rank: idx >= 0 ? idx + 1 : null, list };
   }
 
   loadSettings(): Settings {
     const data = readJson(this.storage, SETTINGS_KEY);
-    if (data && typeof data === 'object' && typeof (data as { muted?: unknown }).muted === 'boolean') {
-      return { ...DEFAULT_SETTINGS, muted: (data as { muted: boolean }).muted };
-    }
-    return DEFAULT_SETTINGS;
+    if (!data || typeof data !== 'object') return DEFAULT_SETTINGS;
+    const o = data as Record<string, unknown>;
+    return {
+      muted: typeof o.muted === 'boolean' ? o.muted : DEFAULT_SETTINGS.muted,
+      ruleset: o.ruleset === 'dx' || o.ruleset === 'classic' ? o.ruleset : DEFAULT_SETTINGS.ruleset,
+    };
   }
 
   saveSettings(settings: Settings): void {
     this.storage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   }
+}
+
+/** ミリ秒を「m:ss.cc」形式にする（RTA 表示用）。 */
+export function formatTime(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 10));
+  const cs = total % 100;
+  const sec = Math.floor(total / 100) % 60;
+  const min = Math.floor(total / 6000);
+  return `${min}:${String(sec).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
 }
