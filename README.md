@@ -14,6 +14,14 @@
 | `npm run package` | ビルドして `release/reversi-dx-<version>.zip` を作成（itch.io アップロード用） |
 | `npm run balance -- 200` | AI 同士の対局シミュレーションでバランス指標を表示（引数は 1 組あたりの対局数） |
 
+## 公開（GitHub Pages）
+
+`main` に push すると、GitHub Actions（`.github/workflows/deploy.yml`）がテスト・ビルドして自動で公開します。
+
+- 公開URL: https://haruto5100.github.io/reversi-dx/
+- 初回だけ、リポジトリの **Settings → Pages → Build and deployment → Source** を「**GitHub Actions**」にしてください。
+- 進行状況や失敗は、リポジトリの **Actions** タブで確認できます（テストかビルドが失敗した場合は公開されません）。
+
 ## 公開手順（itch.io）
 
 1. `npm run package` を実行する。
