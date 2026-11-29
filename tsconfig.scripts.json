@@ -1,0 +1,5 @@
+{
+  "//": "scripts/（バランス検証など Node で動かす TypeScript）の型チェック用",
+  "extends": "./tsconfig.json",
+  "include": ["scripts", "src", "tests"]
+}

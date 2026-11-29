@@ -5,6 +5,9 @@
  *
  * constants.ts を書き換えてから再実行し、指標の変化を比べる使い方を想定している。
  */
+
+// vite-node（Node.js）上で動かすスクリプト。@types/node を入れずに済むよう、使う分だけ宣言する
+declare const process: { readonly argv: ReadonlyArray<string>; exit(code?: number): never };
 import { chooseTactics, choosePlacement } from '../src/ai/ai';
 import { MAX_MP, STONE_SPAWN_WEIGHTS, TACTICS_COST } from '../src/config/constants';
 import { countStones } from '../src/core/board';
@@ -62,7 +65,6 @@ function playGame(seed: number, mode: GameMode, brains: Record<Player, Brain>, r
   for (let guard = 0; guard < 300 && s.status === 'playing'; guard++) {
     const me = s.currentPlayer;
     const brain = brains[me];
-    const mp = s.players[me].mp;
     st.placementTurns++;
     for (const id of TACTICS_IDS) if (canUseTactics(s, id)) st.affordable[id]++; // MP・回数制限込み
 
