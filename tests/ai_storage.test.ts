@@ -106,6 +106,94 @@ describe('AI', () => {
 });
 });
 
+describe('Hard AI', () => {
+  it('角が取れるなら角を取る', () => {
+    const board = parseBoard(['. W B . . . . .', E, E, E, E, E, E, E]);
+    for (let seed = 1; seed <= 5; seed++) {
+      const c = choosePlacement(makeState({ board }), 'hard', seeded(seed))!;
+      expect(posKey(c.pos)).toBe(posKey(P(0, 0)));
+    }
+  });
+
+  it('相手に角を渡す X マスは避ける', () => {
+    // b2 (1,1) に置くと白が a1 (0,0) を取れる。d6 (5,3) は安全な手
+    const board = parseBoard([
+      E,
+      '. . W . . . . .',
+      '. . B W . . . .',
+      '. . . B W . . .',
+      '. . . W B . . .',
+      E,
+      E,
+      E,
+    ]);
+    const s = makeState({ board });
+    const c = choosePlacement(s, 'hard', seeded(3))!;
+    expect(posKey(c.pos)).not.toBe(posKey(P(1, 1)));
+  });
+
+  it('囲まれた自分のボムがあれば起爆を選ぶ（毎ターン検討する）', () => {
+    const board = parseBoard([
+      E,
+      E,
+      '. . W W W . . .',
+      '. . W Bb W . . .',
+      '. . W W W . . .',
+      E,
+      '. . . . . . W B',
+      E,
+    ]);
+    const s = makeState({ board, blackMp: 10 });
+    expect(chooseTactics(s, 'hard', seeded(1))).toEqual({ id: 'detonate', target: P(3, 3) });
+  });
+
+  it('Hard 同士で最後まで対局でき、1 手の思考は 1 秒未満', () => {
+    let s = createGame({ mode: { kind: 'vs_cpu', difficulty: 'hard', cpuPlayer: 'white' }, seed: 11 });
+    const rnd = seeded(11);
+    let maxMs = 0;
+    for (let i = 0; i < 200 && s.status === 'playing'; i++) {
+      const t0 = Date.now();
+      const t = chooseTactics(s, 'hard', rnd);
+      if (t) {
+        const r = activateTactics(s, t);
+        if (r.ok) s = r.state;
+        if (s.status !== 'playing') break;
+      }
+      const c = choosePlacement(s, 'hard', rnd)!;
+      maxMs = Math.max(maxMs, Date.now() - t0);
+      const r = playStone(s, c.handIndex, c.pos);
+      if (!r.ok) throw new Error(r.error.message);
+      s = r.state;
+    }
+    expect(s.status).toBe('finished');
+    expect(maxMs).toBeLessThan(1000);
+  }, 60_000);
+
+  it('Hard は Normal に勝ち越す（先後入れ替えで 10 局・固定シード）', () => {
+    let hardWins = 0;
+    for (let g = 0; g < 10; g++) {
+      const hardColor = g % 2 === 0 ? 'black' : 'white';
+      let s = createGame({ mode: { kind: 'vs_cpu', difficulty: 'hard', cpuPlayer: 'white' }, seed: 100 + g });
+      const rnd = seeded(100 + g);
+      for (let i = 0; i < 200 && s.status === 'playing'; i++) {
+        const level = s.currentPlayer === hardColor ? 'hard' : 'normal';
+        const t = chooseTactics(s, level, rnd);
+        if (t) {
+          const r = activateTactics(s, t);
+          if (r.ok) s = r.state;
+          if (s.status !== 'playing') break;
+        }
+        const c = choosePlacement(s, level, rnd)!;
+        const r = playStone(s, c.handIndex, c.pos);
+        if (!r.ok) throw new Error(r.error.message);
+        s = r.state;
+      }
+      if (s.result?.winner === hardColor) hardWins++;
+    }
+    expect(hardWins).toBeGreaterThanOrEqual(6); // 回帰防止用。強さの評価は npm run balance -- 30 hard（約8割勝ち）で行う
+  }, 60_000);
+});
+
 describe('Storage', () => {
   const rec = (timeMs: number) => ({ timeMs, result: 'win' as const, stones: 40, opponentStones: 24, date: '2026-11-28T00:00:00.000Z' });
 

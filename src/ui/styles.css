@@ -225,6 +225,17 @@ button:disabled { cursor: default; }
   }
 }
 
+/* PC でも画面の高さが低いとき（1280×720 など）は、右列を詰めてスクロールを出さない */
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) and (max-height: 820px) {
+  .game { row-gap: 14px; padding-top: 16px; padding-bottom: 16px; }
+  .hud-status, .hud-controls { padding: 10px 14px; }
+  .hud-controls { gap: 12px; }
+  .hud-logo { display: none; }
+  .tile-desc { display: none; }
+  .tile { padding: 8px 6px; }
+  .tactic { padding: 8px 10px; }
+}
+
 /* ================= ステータス ================= */
 .scoreboard { border-top: 1px solid var(--edge); }
 .score-row {

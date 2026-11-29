@@ -13,6 +13,7 @@
 | `npm run preview` | `dist/` の確認用サーバー |
 | `npm run package` | ビルドして `release/reversi-dx-<version>.zip` を作成（itch.io アップロード用） |
 | `npm run balance -- 200` | AI 同士の対局シミュレーションでバランス指標を表示（引数は 1 組あたりの対局数） |
+| `npm run balance -- 30 hard` | CPU Hard の強さ（Normal との先後入れ替え対戦など）と思考時間を確認 |
 
 ## 公開（GitHub Pages）
 

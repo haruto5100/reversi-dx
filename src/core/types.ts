@@ -42,7 +42,7 @@ export interface HandCard {
 // モード / プレイヤー状態
 // ---------------------------------------------------------------------------
 
-export type CpuDifficulty = 'easy' | 'normal';
+export type CpuDifficulty = 'easy' | 'normal' | 'hard';
 
 /** ルールセット（dx = 特殊石＋タクティクス / classic = 通常のリバーシ）。 */
 export type Ruleset = 'dx' | 'classic';

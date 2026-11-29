@@ -135,6 +135,7 @@ export class TitleView {
         <div class="modes">
           ${this.modeBtn('easy', 'Easy', 'ランダムに打つ相手')}
           ${this.modeBtn('normal', 'Normal', '角と連鎖を読む相手')}
+          ${this.modeBtn('hard', 'Hard', '数手先まで読み、タクティクスも使いこなす相手')}
         </div>
         <p class="note">先手（黒）・後手（白）は開始時にランダムで決まります。</p>
       </div>
@@ -230,7 +231,7 @@ export class TitleView {
       this.sound.select();
       if (key === 'rta') this.onStart({ kind: 'rta' });
       else if (key === 'local') this.onStart({ kind: 'local', ruleset });
-      else this.onStart({ kind: 'vs_cpu', difficulty: key === 'normal' ? 'normal' : 'easy', ruleset });
+      else this.onStart({ kind: 'vs_cpu', difficulty: key === 'hard' ? 'hard' : key === 'normal' ? 'normal' : 'easy', ruleset });
     });
   }
 }

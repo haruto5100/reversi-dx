@@ -44,7 +44,8 @@ export function modeLabel(s: GameState): string {
   if (s.mode.kind === 'rta') return 'RTA';
   const rule = s.ruleset === 'dx' ? 'DX' : '通常ルール';
   if (s.mode.kind === 'local') return `二人対戦 · ${rule}`;
-  return `CPU ${s.mode.difficulty === 'easy' ? 'Easy' : 'Normal'} · ${rule}`;
+  const level = { easy: 'Easy', normal: 'Normal', hard: 'Hard' }[s.mode.difficulty];
+  return `CPU ${level} · ${rule}`;
 }
 
 export class HudView {

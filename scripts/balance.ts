@@ -135,11 +135,19 @@ function report(label: string, games: GameStats[]): void {
 
 const N = Number(process.argv[2] ?? 100);
 console.log(`STONE_SPAWN_WEIGHTS=${JSON.stringify(STONE_SPAWN_WEIGHTS)} TACTICS_COST=${JSON.stringify(TACTICS_COST)} MAX_MP=${MAX_MP}`);
-const only = process.argv[3]; // 'quick' なら主要マッチアップのみ
+const only = process.argv[3]; // 'quick' なら主要マッチアップのみ、'hard' なら Hard の検証のみ
 const vs = (difficulty: CpuDifficulty): GameMode => ({ kind: 'vs_cpu', difficulty, cpuPlayer: 'white' });
 const run = (label: string, mode: GameMode, brains: Record<Player, Brain>, ruleset: Ruleset = 'dx') =>
   report(label, Array.from({ length: N }, (_, i) => playGame(1000 + i, mode, brains, ruleset)));
 
+if (only === 'hard') {
+  // Hard の強さの確認（色の有利不利を打ち消すため先後を入れ替えて両方測る）
+  run('Hard(黒) vs Normal(白)', vs('hard'), { black: 'hard', white: 'normal' });
+  run('Normal(黒) vs Hard(白)', vs('hard'), { black: 'normal', white: 'hard' });
+  run('ランダム人間(黒) vs CPU Hard', vs('hard'), { black: 'easy', white: 'hard' });
+  run('通常ルール: Hard(黒) vs Normal(白)', vs('hard'), { black: 'hard', white: 'normal' }, 'classic');
+  process.exit(0);
+}
 if (!only) run('Easy vs Easy（先手有利の確認）', vs('easy'), { black: 'easy', white: 'easy' });
 run('Normal vs Normal（先手有利の確認）', vs('normal'), { black: 'normal', white: 'normal' });
 run('ランダム人間(黒) vs CPU Normal', vs('normal'), { black: 'easy', white: 'normal' });

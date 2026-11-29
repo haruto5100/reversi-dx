@@ -2,6 +2,7 @@
  * CPU AI（DOM 非依存・純粋関数）。
  *  - Easy  : 合法手からランダム選択（タクティクス不使用）
  *  - Normal: 簡易評価関数（角・反転枚数・ボム誘爆リスク）＋ 効果が MP に見合うときだけタクティクス（検討確率 30%）
+ *  - Hard  : 先読み探索（hard.ts）＋ 毎ターン検討し効果が MP に見合うときだけタクティクス
  *
  * 乱数は引数 `random`（[0,1) を返す関数）で注入する。テストでは固定シード関数を渡せる。
  */
@@ -18,6 +19,7 @@ import {
 import { applyPlacement, resolveHits } from '../core/chain';
 import { getCurrentLegalMoves } from '../core/game';
 import { applyTactics, canUseTactics, getTacticsTargets } from '../core/tactics';
+import { bestMoveHard, chooseTacticsHard } from './hard';
 import type { Board, CpuDifficulty, GameState, Player, Position, TacticsAction } from '../core/types';
 
 export type RandomFn = () => number;
@@ -117,6 +119,10 @@ function bestPlacement(
 export function choosePlacement(state: GameState, difficulty: CpuDifficulty, random: RandomFn = Math.random): PlacementChoice | null {
   if (state.status !== 'playing') return null;
   if (difficulty === 'easy') return pick(allChoices(state), random) ?? null;
+  if (difficulty === 'hard') {
+    const c = bestMoveHard(state, random);
+    return c ? { handIndex: c.handIndex, pos: c.pos } : null;
+  }
   return bestPlacement(state, random, true)?.choice ?? null;
 }
 
@@ -171,6 +177,7 @@ export function chooseTactics(
   policy: TacticsPolicy = {},
 ): TacticsAction | null {
   if (difficulty === 'easy' || state.status !== 'playing' || state.tacticsUsedThisTurn) return null;
+  if (difficulty === 'hard') return chooseTacticsHard(state, listTacticsOptions(state), random);
   if (random() >= (policy.probability ?? AI_TACTICS_PROBABILITY)) return null;
   const options = listTacticsOptions(state);
   if (options.length === 0) return null;
